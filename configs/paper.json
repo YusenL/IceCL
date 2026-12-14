@@ -6,10 +6,6 @@
     "embedding": 128,
     "outputs": 1
   },
-  "preprocessing": {
-    "stride": 16,
-    "guard": 32
-  },
   "pretraining": {
     "batch_size": 128,
     "lr": 0.0001,

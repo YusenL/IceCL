@@ -1,12 +1,17 @@
 """Synthetic checks of ASTA, both encoders and the two training stages."""
 
+import io
+import json
 import math
+from contextlib import redirect_stdout
+from pathlib import Path
 import unittest
 
 import torch
 from torch import nn
 
 from asta import ASTA, View, augmentation_terms
+from main import demo
 from model import IceCL, spectrum
 from pretrain import Pretrainer
 
@@ -120,3 +125,12 @@ class CoreTests(unittest.TestCase):
             trainer.step(self.x, torch.arange(8))
         with self.assertRaises(ValueError):
             model(self.x.transpose(1, 2))
+
+    def test_synthetic_demo(self):
+        path = Path(__file__).resolve().parents[1] / "configs" / "paper.json"
+        config = json.loads(path.read_text())
+        config["pretraining"]["batch_size"] = 8
+        with redirect_stdout(io.StringIO()):
+            predictions = demo(config, "cpu", 0)
+        self.assertEqual(predictions.shape, (4, 1))
+        self.assertTrue(((predictions >= 0) & (predictions <= 1)).all())

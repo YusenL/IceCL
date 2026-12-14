@@ -1,4 +1,4 @@
-"""Windowing and label selection for the 26-channel SCADA protocol."""
+"""Channel order and windowing for the 26-channel SCADA protocol."""
 
 import torch
 from torch import Tensor
@@ -35,16 +35,13 @@ def _event_boundary(icing: Tensor, cut: int) -> int:
     return start if cut - start <= stop - cut else stop
 
 
-def prepare_scada(
+def window_scada(
     values: Tensor, labels: Tensor, window: int = 32, stride: int = 16, guard: int = 32,
 ) -> dict[str, tuple[Tensor, Tensor]]:
-    """Build chronological train, val and test windows for one turbine.
+    """Split scaled rows [N, 26] from one turbine and assign window labels.
 
-    Supply finite, retained rows [N, 26] in SCADA_COLUMNS order and binary
-    record labels [N] at the nominal 7 s interval. No values are imputed.
-    The archived protocol scales each channel over all retained records.
-    This uses future extrema. For prospective use, fit on training rows only.
-    Each split contains [windows, steps, channels] and [windows] float32 tensors.
+    Inputs follow SCADA_COLUMNS in time order. Each output pairs float32
+    windows [batch, steps, channels] with binary targets [batch].
     """
     _check_labels(labels)
     if values.shape != (len(labels), len(SCADA_COLUMNS)) or values.device != labels.device:
@@ -59,9 +56,7 @@ def prepare_scada(
     if values.is_complex() or not torch.isfinite(values).all():
         raise ValueError("SCADA measurements must be real and finite.")
 
-    x = values if values.dtype == torch.float64 else values.float()
-    low, high = x.amin(dim=0), x.amax(dim=0)
-    scaled = ((x - low) / torch.where(high > low, high - low, 1.0)).float()
+    scaled = values.float()
     icing = labels.bool()
     first = _event_boundary(icing, int(n * 0.60))
     second = _event_boundary(icing, int(n * 0.80))
@@ -78,26 +73,3 @@ def prepare_scada(
         targets = icing[start:stop].unfold(0, window, stride).any(dim=1)
         splits[name] = windows.contiguous(), targets.float()
     return splits
-
-
-def stratified_indices(labels: Tensor, fraction: float, seed: int = 0) -> Tensor:
-    """Sample a fraction in (0, 1] of training windows without replacement.
-
-    Keep one example from each available class at very small budgets.
-    """
-    _check_labels(labels)
-    if not 0 < fraction <= 1:
-        raise ValueError("The labeled fraction must be in (0, 1].")
-    generator = torch.Generator().manual_seed(seed)
-    normal, icing = (torch.where(labels == cls)[0] for cls in (0, 1))
-    min_normal, min_icing = min(1, len(normal)), min(1, len(icing))
-    total = max(min_normal + min_icing, int(len(labels) * fraction))
-    lower = max(min_icing, total - len(normal))
-    upper = min(len(icing), total - min_normal)
-    positives = min(upper, max(lower, round(total * len(icing) / len(labels))))
-
-    def shuffle(indices: Tensor) -> Tensor:
-        order = torch.randperm(len(indices), generator=generator, device="cpu")
-        return indices[order.to(indices.device)]
-
-    return shuffle(torch.cat((shuffle(icing)[:positives], shuffle(normal)[:total - positives])))

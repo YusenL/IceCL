@@ -8,7 +8,6 @@ import torch
 
 from model import IceCL
 from pretrain import Pretrainer
-from scada import prepare_scada, stratified_indices
 
 
 def demo(config, device, seed):
@@ -16,32 +15,29 @@ def demo(config, device, seed):
     model = IceCL(**config["model"]).to(device)
     trainer = Pretrainer(model, **config["pretraining"])
     b = trainer.batch_size
-    # Generate retained SCADA rows for one turbine. No files or downloads needed.
-    n = (2 * b + 12) * config["preprocessing"]["stride"] * 2
-    values = torch.rand(n, model.channels)
-    record_labels = (torch.arange(n) % 700 < 56).float()
-    splits = prepare_scada(values, record_labels, window=model.steps, **config["preprocessing"])
-    train_x, train_y = splits["train"]
-    if len(train_x) < 2 * b:
-        raise ValueError("The example needs at least two complete pretraining batches.")
+    # Dummy windows exercise the model without any data files.
+    shape = (model.steps, model.channels)
     trainer.start_epoch()
-    for ids in torch.randperm(len(train_x))[:2 * b].split(b):
-        losses = trainer.step(train_x[ids].to(device), ids.to(device))
+    for batch in range(2):
+        x = torch.rand(b, *shape, device=device)
+        ids = torch.arange(b, device=device) + batch * b
+        losses = trainer.step(x, ids)
         print("Pretraining", {k: round(v, 5) for k, v in losses.items()})
 
-    # ASTA and the pools are unnecessary after pretraining.
     del trainer
     model.train()
     optimizer = torch.optim.Adam(model.parameters(), **config["fine_tuning"])
-    idx = stratified_indices(train_y, 0.05, seed)
+    labeled = torch.rand(8, *shape, device=device)
+    targets = torch.arange(8, device=device) % max(2, model.outputs)
     optimizer.zero_grad(set_to_none=True)
-    loss = model.supervised_loss(train_x[idx].to(device), train_y[idx].to(device))
+    loss = model.supervised_loss(labeled, targets)
     loss.backward()
     optimizer.step()
-    print("Fine-tuning BCE", round(loss.item(), 5))
+    print("Fine-tuning loss", round(loss.item(), 5))
     model.eval()
-    probabilities = model.predict_proba(splits["val"][0][:4].to(device))
-    print("Synthetic icing probabilities", probabilities.flatten().tolist())
+    probabilities = model.predict_proba(torch.rand(4, *shape, device=device))
+    print("Synthetic predictions", probabilities.tolist())
+    return probabilities
 
 
 if __name__ == "__main__":
