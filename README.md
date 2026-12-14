@@ -1,6 +1,6 @@
 # IceCL
 
-Core implementation of **IceCL: Adaptive Spectral-Temporal Contrastive Learning for SCADA-Based Wind Turbine Blade Icing Detection under Label Scarcity and Class Imbalance**
+Codebase of **IceCL: Adaptive Spectral-Temporal Contrastive Learning for SCADA-Based Wind Turbine Blade Icing Detection under Label Scarcity and Class Imbalance**
 
 ## Structure
 
