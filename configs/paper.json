@@ -1,0 +1,24 @@
+{
+  "model": {
+    "channels": 26,
+    "steps": 32,
+    "hidden": 64,
+    "embedding": 128,
+    "outputs": 1
+  },
+  "preprocessing": {
+    "stride": 16,
+    "guard": 32
+  },
+  "pretraining": {
+    "batch_size": 128,
+    "lr": 0.0001,
+    "mask_hidden": 16,
+    "alpha": 0.05,
+    "beta": 0.1,
+    "temperature": 1.0
+  },
+  "fine_tuning": {
+    "lr": 0.001
+  }
+}
